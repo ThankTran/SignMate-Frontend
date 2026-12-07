@@ -17,6 +17,8 @@ export default function AiPracticePage() {
   const [phase, setPhase] = useState("idle");
   const [countdown, setCountdown] = useState(3);
   const [stream, setStream] = useState(null);
+  const cameraVideo = useRef(null);
+  const [lastFrame, setLastFrame] = useState(null);
   const [framing, setFraming] = useState(null);
   const framingExpiry = useRef(null);
   const onFraming = useCallback((status) => {
@@ -105,6 +107,7 @@ export default function AiPracticePage() {
     setError("");
     setCameraError(null);
     setResult(null);
+    setLastFrame(null);
     setPhase("starting");
 
     try {
@@ -237,6 +240,25 @@ export default function AiPracticePage() {
 
     const token = generation.current;
 
+    // Capture synchronously before stopping the recorder or releasing its tracks.
+    // A missing frame must never prevent the recording from being graded.
+    const preview = cameraVideo.current;
+    let frame = null;
+    if (preview?.readyState >= 2 && preview.videoWidth && preview.videoHeight) {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = preview.videoWidth;
+        canvas.height = preview.videoHeight;
+        const context = canvas.getContext("2d");
+        if (context) {
+          context.drawImage(preview, 0, 0);
+          frame = canvas.toDataURL("image/jpeg", 0.9);
+        }
+      } catch {
+        // Keep the existing placeholder if the camera frame is unavailable.
+      }
+    }
+    setLastFrame(frame);
     setPhase("processing");
     recorder.current.stop();
     request.current = new AbortController();
@@ -400,6 +422,7 @@ export default function AiPracticePage() {
   function select(next) {
     setIndex(next);
     setResult(null);
+    setLastFrame(null);
     setError("");
     setPhase("idle");
   }
@@ -496,6 +519,8 @@ export default function AiPracticePage() {
       >
         <div className="ai-practice__left">
           <CameraViewport
+            videoRef={cameraVideo}
+            lastFrame={lastFrame}
             phase={phase}
             countdown={countdown}
             currentSign={label || "—"}

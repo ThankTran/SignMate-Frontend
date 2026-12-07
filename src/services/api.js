@@ -27,7 +27,8 @@ if (import.meta.env.PROD && !import.meta.env.VITE_API_BASE_URL?.trim()) {
   throw new Error("Thiếu VITE_API_BASE_URL trong cấu hình production.");
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8080").replace(
+// Vite proxies development requests so a fallback dev-server port remains usable.
+const API_BASE_URL = (import.meta.env.DEV ? "" : import.meta.env.VITE_API_BASE_URL).replace(
   /\/$/,
   "",
 );

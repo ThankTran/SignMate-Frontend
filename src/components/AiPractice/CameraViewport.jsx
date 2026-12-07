@@ -11,6 +11,8 @@ const CameraViewport = ({
   signLabel,
   confidence,
   stream,
+  videoRef: externalVideoRef,
+  lastFrame,
   cameraError,
   cameraOn,
   onOpenGuide,
@@ -19,14 +21,15 @@ const CameraViewport = ({
   onFraming,
   mock = false,
 }) => {
-  const videoRef = useRef(null);
+  const localVideoRef = useRef(null);
+  const videoRef = externalVideoRef ?? localVideoRef;
 
   /* Gắn luồng webcam vào <video> (dọn sạch srcObject khi tắt) */
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.srcObject = stream ?? null;
     }
-  }, [stream]);
+  }, [stream, videoRef]);
 
   useEffect(() => {
     if (!stream || !onFraming) return;
@@ -68,12 +71,13 @@ const CameraViewport = ({
       clearTimeout(timer);
       controller?.abort();
     };
-  }, [stream, onFraming]);
+  }, [stream, onFraming, videoRef]);
 
   const isActive = phase === "recording";
   const isCountdown = phase === "countdown";
   const isIdle = phase === "idle";
   const isPaused = phase === "paused";
+  const showLastFrame = !!lastFrame && (phase === "processing" || phase === "result");
 
   const confidenceLabel = confidence >= 85 ? "HIGH" : confidence >= 60 ? "MEDIUM" : "LOW";
 
@@ -83,7 +87,12 @@ const CameraViewport = ({
     >
       {/* ---- Top-left status pills ---- */}
       <div className="cam-viewport__badges-top">
-        {cameraOn ? (
+        {showLastFrame ? (
+          <span className="cam-viewport__badge cam-viewport__badge--camera">
+            <Camera size={13} strokeWidth={2.2} />
+            Khung hình cuối
+          </span>
+        ) : cameraOn ? (
           <span
             className={`cam-viewport__badge cam-viewport__badge--camera ${
               isIdle ? "cam-viewport__badge--waiting" : "cam-viewport__badge--active"
@@ -125,6 +134,13 @@ const CameraViewport = ({
       <div className="cam-viewport__video">
         {/* Luồng webcam thực */}
         <video ref={videoRef} autoPlay playsInline muted className="cam-viewport__video-element" />
+        {showLastFrame && (
+          <img
+            src={lastFrame}
+            alt="Khung hình cuối của lượt thực hiện vừa kết thúc"
+            className="cam-viewport__video-element"
+          />
+        )}
 
         {/* Dark overlay with gradient */}
         <div className="cam-viewport__video-bg" />
@@ -147,7 +163,7 @@ const CameraViewport = ({
         )}
 
         {/* Camera tắt / chờ kích hoạt */}
-        {!cameraOn && !cameraError && (
+        {!cameraOn && !cameraError && !showLastFrame && (
           <div className="cam-viewport__camera-off">
             <Camera size={30} strokeWidth={1.5} />
             <p>
