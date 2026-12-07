@@ -37,9 +37,7 @@ export default function MatchingScreen({ elapsed, onCancel }) {
         </h1>
 
         <p className="vc-search-desc">
-          SignMate đang tìm kiếm người học có chung chủ đề yêu thích
-          <br />
-          để bắt đầu một buổi luyện tập bổ ích và tự nhiên.
+          SignMate đang tìm kiếm người học có chung chủ đề yêu thích để bắt đầu một buổi luyện tập bổ ích và tự nhiên.
         </p>
 
         {VIDEO_DEMO && (

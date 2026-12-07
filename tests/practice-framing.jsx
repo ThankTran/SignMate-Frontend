@@ -113,6 +113,13 @@ try {
   check("Records only after three second countdown", started === 1);
   await click("Chấm động tác");
   await wait(100);
+  const frozenFrame = document.querySelector(".cam-viewport img")?.src;
+  check(
+    "Processing retains final frame after camera release",
+    frozenFrame?.startsWith("data:image/jpeg") &&
+      !document.querySelector(".cam-viewport video").srcObject &&
+      !document.querySelector(".cam-viewport__camera-off"),
+  );
   check(
     "Processing shown inside score panel",
     !!document.querySelector(".ai-analytics[aria-busy=true] .ai-analytics__processing") &&
@@ -135,11 +142,20 @@ try {
         document.body.textContent.includes("Không khớp yêu cầu"),
     );
     check(
+      "Results keep the same final frame",
+      document.querySelector(".cam-viewport img")?.src === frozenFrame &&
+        !document.querySelector(".cam-viewport__camera-off"),
+    );
+    check(
       "Both hands are listed without invented scores",
       document.querySelector(".ai-analytics").textContent.includes("Tay trái") &&
         document.querySelector(".ai-analytics").textContent.includes("Tay phải") &&
         document.querySelector(".ai-analytics").textContent.includes("Không chấm"),
     );
+    if (!params.has("preview")) {
+      await click("Thử lại");
+      check("New attempt clears the previous frame", !document.querySelector(".cam-viewport img"));
+    }
   }
 } catch (error) {
   document.getElementById("results").textContent += "\nERROR: " + error.message;

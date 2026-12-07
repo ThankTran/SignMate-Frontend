@@ -10,7 +10,10 @@ A Vietnamese sign language learning app built for **AISC 2026** — featuring gu
 
 ## 1. 🧰 Requirements
 
-These instructions use **Windows + PowerShell**.
+The Docker setup uses **Windows + PowerShell**, Git, and Docker Desktop in Linux
+container mode. Teammates using the shared host only need a browser.
+
+For the optional development setup, install these tools on your machine:
 
 | Install | Version / configuration |
 | --- | --- |
@@ -19,16 +22,62 @@ These instructions use **Windows + PowerShell**.
 | Java JDK | 17; set `JAVA_HOME` to the JDK folder |
 | Python | 3.11, 64-bit; add to PATH |
 
-Internet access is required for dependencies, AI models, the video dataset, and the shared **Supabase PostgreSQL** database. Each machine runs its own backend; all backends connect to the same online database. You do not need a local PostgreSQL server for this setup.
+Internet access is required for dependencies, AI models, and the video dataset. All frontends in the shared demo connect to one SignMate backend. Docker runs the backend and PostgreSQL on the designated host.
 
 | Repository | Service | Port |
 | --- | --- | --- |
 | [Frontend](https://github.com/ThankTran/AISC2026-SignMate_Frontend) | Web interface | `5173` |
 | [Backend](https://github.com/ThankTran/AISC2026-SignMate_Backend) | Accounts, lessons, progress | `8080` |
-| [HandSign](https://github.com/quan14333/HandSign) | Camera practice evaluation | `8001` |
-| [fast-api-trans-vsl](https://github.com/tapu25z/fast-api-trans-vsl) | Text, speech, and sign video translation | `8000` |
+| [HandSign](https://github.com/quan14333/HandSign) | Camera practice evaluation | `8002` |
+| [fast-api-trans-vsl](https://github.com/tapu25z/fast-api-trans-vsl) | Text, speech, and sign video translation | `8003` |
 
 ## 2. 🚀 Setup & run
+
+### Initialize the Docker host
+
+Keep the four repositories listed below in the same parent directory. Start
+Docker Desktop on the host. On the current DEMO host, the backend `.env`, the
+PostgreSQL volume override, the model, and the dataset are already configured.
+
+On a fresh host, initialize `AISC2026-SignMate_Backend/.env` from `.env.example`
+and set your own `DATABASE_PASSWORD`. If you are moving existing data, restore
+the backup first and configure the Compose volume override for that restored
+database. The current DEMO host uses `signmate-shared_signmate-db`; keep its
+`docker-compose.override.yml` and the existing Flyway settings in `.env`.
+
+Prepare the AI assets once on a fresh host:
+
+1. In HandSign, run `scripts/setup.ps1` and then
+   `.\.venv-handsign\Scripts\python.exe scripts/download_model.py`. Both AI
+   services use the model in `HandSign/artifacts/recognition_model`.
+2. In the VSL repository, run `scripts/download_kaggle_dataset.py` as shown
+   in the development setup below. Compose mounts the video and metadata
+   directories from `fast-api-trans-vsl/data`.
+3. For routes that call Ollama Cloud, set `OLLAMA_API_KEY` in
+   `fast-api-trans-vsl/.env`.
+
+### Build and start all services
+
+From the directory containing the four repositories:
+
+```powershell
+cd AISC2026-SignMate_Backend
+docker compose -p signmate up -d --build
+```
+
+Open `http://localhost:3080` on the host or `http://<host-ip>:3080` on the LAN.
+The current DEMO address is `http://10.0.141.70:3080`. Browsers on other machines
+require trusted HTTPS for camera and microphone access.
+
+Check the stack from the backend directory:
+
+```powershell
+docker compose -p signmate ps
+Invoke-RestMethod http://localhost:8080/actuator/health
+Invoke-RestMethod http://localhost:3080/vsl/health
+```
+
+### Optional development setup
 
 ### Step 1 — Clone all four repositories
 
@@ -45,16 +94,14 @@ git clone https://github.com/tapu25z/fast-api-trans-vsl.git
 
 For each step below, open a **separate terminal from that parent folder** and keep the service running.
 
-### Step 2 — Start the backend · Terminal 1
+### Step 2 — Start the backend · Docker host only
 
 ```powershell
 cd AISC2026-SignMate_Backend
-powershell -ExecutionPolicy Bypass -File .\run-supabase.ps1
+docker compose -p signmate up -d backend
 ```
 
-Use an updated backend checkout containing `run-supabase.ps1`. Enter the shared **Supabase database password** in the PowerShell credential prompt; obtain it privately from the project maintainer. This is not your SignMate account password or your local PostgreSQL password. Do not commit it or put it in frontend environment variables.
-
-The script uses the shared Session pooler on port `5432`, checks authentication with `psql` when installed, and starts the backend on `localhost:8080`. It resolves the existing V2 migration imported from the local database. Do not run setup or migration scripts on every machine: transferring the original database is a one-time maintainer task.
+Run this on the designated Docker host where the shared database was restored. On each teammate's machine, start with Step 3 and use the Docker host's address in the frontend configuration below.
 
 ✅ [Backend health](http://localhost:8080/actuator/health) should return `"status":"UP"`.
 
@@ -67,7 +114,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
 powershell -ExecutionPolicy Bypass -File .\run-api.ps1
 ```
 
-✅ Open [HandSign lessons](http://127.0.0.1:8001/lessons) to check the response.
+✅ Open [HandSign lessons](http://127.0.0.1:8002/lessons) to check the response.
 
 ### Step 4 — Start the translation API · Terminal 3
 
@@ -91,10 +138,10 @@ Download the dataset and start the API:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/download_kaggle_dataset.py
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8003
 ```
 
-✅ Check [API health](http://127.0.0.1:8000/health) or open [API docs](http://127.0.0.1:8000/docs). Models may download on first use.
+✅ Check [API health](http://127.0.0.1:8003/health) or open [API docs](http://127.0.0.1:8003/docs). Models may download on first use.
 
 ### Step 5 — Start the frontend · Terminal 4
 
@@ -116,6 +163,9 @@ VITE_HANDSIGN_API_URL=
 VITE_VSL_API_URL=
 ```
 
+Use localhost on the Docker host. On other machines, set `VITE_API_BASE_URL`
+to the Docker host's LAN address, currently `http://10.0.141.70:8080`.
+
 ```powershell
 npm run dev -- --port 5173 --strictPort
 ```
@@ -124,18 +174,33 @@ npm run dev -- --port 5173 --strictPort
 
 ## 3. ⚡ Run again
 
-After the first setup, run these commands in separate terminals **inside the corresponding repository**:
+On the host, start Docker Desktop and run these commands from the backend directory:
+
+```powershell
+docker compose -p signmate up -d
+```
+
+Open `http://localhost:3080`. To stop the stack, run `docker compose -p signmate stop`.
+After changing application code, rebuild with `docker compose -p signmate up -d --build`.
+
+The stopped `signmate-shared` containers can be removed individually. Keep
+the `signmate-shared_signmate-db` volume because the current `signmate` project
+mounts it for PostgreSQL.
+
+### Optional development commands
+
+Run these commands in separate terminals **inside the corresponding repository**:
 
 | Repository | Command |
 | --- | --- |
-| Backend | `powershell -ExecutionPolicy Bypass -File .\run-supabase.ps1` |
+| Backend (Docker host only) | `docker compose -p signmate up -d backend` |
 | HandSign | `powershell -ExecutionPolicy Bypass -File .\run-api.ps1` |
-| fast-api-trans-vsl | `.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000` |
+| fast-api-trans-vsl | `.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8003` |
 | Frontend | `npm run dev -- --port 5173 --strictPort` |
 
-Open **[localhost:5173](http://localhost:5173)**. Press `Ctrl+C` in each terminal to stop.
+Open **[localhost:5173](http://localhost:5173)**. Press `Ctrl+C` to stop the frontend and AI services. On the Docker host, run `docker compose -p signmate stop` in the backend directory to stop the shared services.
 
-To update: stop the services, run `git pull` in each repository, and reinstall dependencies if their files changed (`npm ci` for the frontend). All machines should use the same backend version. Accounts and progress are stored in the shared Supabase database; cloning a repository does not copy or merge a separate local database.
+To update, pull the repositories and reinstall dependencies if their files changed (`npm ci` for the frontend). On the Docker host, rebuild a changed backend with `docker compose -p signmate up -d --build backend`. Accounts and progress are stored in the host's PostgreSQL volume.
 
 ## 4. 📦 Build & preview
 
@@ -167,7 +232,7 @@ The frontend build contains only the web interface; deploy the backend and AI se
 
 ## 5. 🗄️ Optional isolated local databases
 
-The setup above uses shared Supabase. The options below use separate local databases and will not show the shared accounts, friends, or rankings. Run only one backend on port `8080` at a time.
+The setup above uses a shared Docker host. The options below start a separate local demo with its own database. Run only one backend on port `8080` at a time.
 
 ### H2
 
@@ -189,7 +254,7 @@ Setup asks for the administrator's `postgres` password and creates the `signmate
 Start Docker Desktop with Linux containers. Inside the backend repository, copy `.env.example` to `.env`, set your own `DATABASE_PASSWORD`, then run:
 
 ```powershell
-docker compose up --build -d
+docker compose up --build -d backend
 ```
 
 Compose starts the backend and PostgreSQL; run the frontend and AI services separately. Stop with `docker compose down`; avoid `-v` to keep database data.
@@ -203,14 +268,14 @@ H2, local PostgreSQL, and Docker use separate databases. See the [backend setup 
 | Command not found | Check the required version and PATH, then open a new terminal. For Java, also check `JAVA_HOME` and `javac`. |
 | PowerShell blocks scripts | For this trusted checkout, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in the current terminal. |
 | Registration/login fails | Check backend health and `VITE_API_BASE_URL`. For 401/403 responses, sign in again. |
-| Accounts or friends differ between machines | Confirm every backend runs `run-supabase.ps1` against the same project. Frontends still call their own `http://localhost:8080`. |
-| Supabase password authentication failed | Use the database password in the credential prompt. Read the first `psql` or `Caused by` error; the final Maven exit code is only a summary. Backend application logs are in `target/supabase-startup.log`. |
-| Flyway: applied migration not resolved locally: 2 | Update the backend script so Flyway scans both `db/migration` and `db/seed`. Do not delete migration history or run `repair` to bypass this error. |
+| Accounts or friends differ between machines | Check that every frontend uses the shared Docker host through `VITE_API_BASE_URL`. |
+| Shared backend fails to start | On the Docker host, run `docker compose -p signmate logs --tail 100 backend`. |
+| Flyway: applied migration not resolved locally: 2 | On the restored Docker host, set `SIGNMATE_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed` in the backend `.env` and run the shared backend startup command again. |
 | CORS error | Use `http://localhost:5173`, or update backend `CORS_ALLOWED_ORIGINS` to match your frontend origin and restart. |
 | Port already in use | Stop the previous service with `Ctrl+C`. |
 | H2 database locked | Stop the previous backend or disconnect the database viewer; do not delete the database file. |
-| Practice API fails | Check HandSign on port `8001`, its `/lessons` endpoint, and the downloaded model. |
-| Translation fails | Check port `8000`, the Ollama key, network access, model downloads, and dataset videos. Read the translation terminal's error. |
+| Practice API fails | Check HandSign on port `8002`, its `/lessons` endpoint, and the downloaded model. |
+| Translation fails | Check port `8003`, the Ollama key, network access, model downloads, and dataset videos. Read the translation terminal's error. |
 | Dataset download interrupted | Rerun `scripts/download_kaggle_dataset.py` with the translation environment's Python. |
 | `fastdtw` installation fails | Use Python 3.11 64-bit; install Microsoft C++ Build Tools if the pip error requests a C++ compiler. |
 | Camera/microphone unavailable | Allow browser permissions and use localhost or HTTPS, including on phones. |
