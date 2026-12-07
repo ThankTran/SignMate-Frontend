@@ -33,174 +33,35 @@ Internet access is required for dependencies, AI models, and the video dataset. 
 
 ## 2. 🚀 Setup & run
 
-### Initialize the Docker host
-
-Keep the four repositories listed below in the same parent directory. Start
-Docker Desktop on the host. On the current DEMO host, the backend `.env`, the
-PostgreSQL volume override, the model, and the dataset are already configured.
-
-On a fresh host, initialize `AISC2026-SignMate_Backend/.env` from `.env.example`
-and set your own `DATABASE_PASSWORD`. If you are moving existing data, restore
-the backup first and configure the Compose volume override for that restored
-database. The current DEMO host uses `signmate-shared_signmate-db`; keep its
-`docker-compose.override.yml` and the existing Flyway settings in `.env`.
-
-Prepare the AI assets once on a fresh host:
-
-1. In HandSign, run `scripts/setup.ps1` and then
-   `.\.venv-handsign\Scripts\python.exe scripts/download_model.py`. Both AI
-   services use the model in `HandSign/artifacts/recognition_model`.
-2. In the VSL repository, run `scripts/download_kaggle_dataset.py` as shown
-   in the development setup below. Compose mounts the video and metadata
-   directories from `fast-api-trans-vsl/data`.
-3. For routes that call Ollama Cloud, set `OLLAMA_API_KEY` in
-   `fast-api-trans-vsl/.env`.
-
-### Build and start all services
-
-From the directory containing the four repositories:
+Mở Docker Desktop. Từ thư mục chứa các repo, vào thư mục backend:
 
 ```powershell
 cd AISC2026-SignMate_Backend
+```
+
+**Build lần đầu hoặc sau khi sửa code**
+
+```powershell
 docker compose -p signmate up -d --build
 ```
 
-Open `http://localhost:3080` on the host or `http://<host-ip>:3080` on the LAN.
-The current DEMO address is `http://10.0.141.70:3080`. Browsers on other machines
-require trusted HTTPS for camera and microphone access.
-
-Check the stack from the backend directory:
-
-```powershell
-docker compose -p signmate ps
-Invoke-RestMethod http://localhost:8080/actuator/health
-Invoke-RestMethod http://localhost:3080/vsl/health
-```
-
-### Optional development setup
-
-### Step 1 — Clone all four repositories
-
-Run in your project folder:
-
-```powershell
-git clone https://github.com/ThankTran/AISC2026-SignMate_Frontend.git
-git clone https://github.com/ThankTran/AISC2026-SignMate_Backend.git
-git clone https://github.com/quan14333/HandSign.git
-git clone https://github.com/tapu25z/fast-api-trans-vsl.git
-```
-
-**All four repositories are required.** Keep them in the same parent folder. If a repository is already cloned, use the existing folder.
-
-For each step below, open a **separate terminal from that parent folder** and keep the service running.
-
-### Step 2 — Start the backend · Docker host only
-
-```powershell
-cd AISC2026-SignMate_Backend
-docker compose -p signmate up -d backend
-```
-
-Run this on the designated Docker host where the shared database was restored. On each teammate's machine, start with Step 3 and use the Docker host's address in the frontend configuration below.
-
-✅ [Backend health](http://localhost:8080/actuator/health) should return `"status":"UP"`.
-
-### Step 3 — Start HandSign · Terminal 2
-
-```powershell
-cd HandSign
-powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
-.\.venv-handsign\Scripts\python.exe scripts/download_model.py
-powershell -ExecutionPolicy Bypass -File .\run-api.ps1
-```
-
-✅ Open [HandSign lessons](http://127.0.0.1:8002/lessons) to check the response.
-
-### Step 4 — Start the translation API · Terminal 3
-
-```powershell
-cd fast-api-trans-vsl
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-ml.txt
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-notepad .env
-```
-
-Create an [Ollama Cloud API key](https://ollama.com/settings/keys), update `.env`, and save:
-
-```dotenv
-OLLAMA_API_KEY=your_ollama_cloud_api_key
-OLLAMA_HOST=https://ollama.com
-OLLAMA_MODEL=gpt-oss:120b
-```
-
-Download the dataset and start the API:
-
-```powershell
-.\.venv\Scripts\python.exe scripts/download_kaggle_dataset.py
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8003
-```
-
-✅ Check [API health](http://127.0.0.1:8003/health) or open [API docs](http://127.0.0.1:8003/docs). Models may download on first use.
-
-### Step 5 — Start the frontend · Terminal 4
-
-```powershell
-cd AISC2026-SignMate_Frontend
-npm ci
-if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
-notepad .env.local
-```
-
-Set these values and save. Leave the two AI URLs empty to use the local proxy:
-
-```dotenv
-VITE_API_BASE_URL=http://localhost:8080
-VITE_USE_MOCK=false
-VITE_DEMO=false
-VITE_VIDEO_CALL_MODE=real
-VITE_HANDSIGN_API_URL=
-VITE_VSL_API_URL=
-```
-
-Use localhost on the Docker host. On other machines, set `VITE_API_BASE_URL`
-to the Docker host's LAN address, currently `http://10.0.141.70:8080`.
-
-```powershell
-npm run dev -- --port 5173 --strictPort
-```
-
-🎉 Open **[http://localhost:5173](http://localhost:5173)**, sign in with an existing shared account or register a new one, and allow camera/microphone access when prompted. Keep `VITE_VIDEO_CALL_MODE=real` when testing calls between users; `auto` simulates calls in development. Calls across different networks may also require a TURN relay.
+Mở [localhost:3080](http://localhost:3080).
 
 ## 3. ⚡ Run again
 
-On the host, start Docker Desktop and run these commands from the backend directory:
+**Chạy lại**
 
 ```powershell
 docker compose -p signmate up -d
 ```
 
-Open `http://localhost:3080`. To stop the stack, run `docker compose -p signmate stop`.
-After changing application code, rebuild with `docker compose -p signmate up -d --build`.
+Mở [localhost:3080](http://localhost:3080). Máy cùng mạng mở `http://<IP-máy-chủ>:3080`.
 
-The stopped `signmate-shared` containers can be removed individually. Keep
-the `signmate-shared_signmate-db` volume because the current `signmate` project
-mounts it for PostgreSQL.
+**Dừng**
 
-### Optional development commands
-
-Run these commands in separate terminals **inside the corresponding repository**:
-
-| Repository | Command |
-| --- | --- |
-| Backend (Docker host only) | `docker compose -p signmate up -d backend` |
-| HandSign | `powershell -ExecutionPolicy Bypass -File .\run-api.ps1` |
-| fast-api-trans-vsl | `.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8003` |
-| Frontend | `npm run dev -- --port 5173 --strictPort` |
-
-Open **[localhost:5173](http://localhost:5173)**. Press `Ctrl+C` to stop the frontend and AI services. On the Docker host, run `docker compose -p signmate stop` in the backend directory to stop the shared services.
-
-To update, pull the repositories and reinstall dependencies if their files changed (`npm ci` for the frontend). On the Docker host, rebuild a changed backend with `docker compose -p signmate up -d --build backend`. Accounts and progress are stored in the host's PostgreSQL volume.
+```powershell
+docker compose -p signmate stop
+```
 
 ## 4. 📦 Build & preview
 
